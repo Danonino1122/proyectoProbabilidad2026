@@ -15,14 +15,12 @@ import {
 } from "@/lib/regresion";
 import { invNormal } from "@/lib/normal";
 import { cn, fmt } from "@/lib/utils";
-
-// ── Colores con significado ─────────────────────────────
-// Se usan igual en tablas, gráficas y textos: así "cian" siempre quiere decir
-// "lo que explica la recta" y "ámbar" siempre quiere decir "error".
-const C_EXPLICADO = "#22d3ee";
-const C_ERROR = "#f59e0b";
-const C_SELECCION = "#7c5cff";
-const C_PUNTO = "#ededf0";
+import {
+  C_EXPLICADO, C_ERROR, C_SELECCION, C_PUNTO,
+  fmtTabla, decimalesPara, decimalesOriginales, fmtP, pTxt, fmtInf, enOracion,
+  botonPrimario, botonSecundario, Capitulo, BarraCapitulos, subirAPestanas,
+  Segmentos, Encabezado, Chip, SelectorAlpha, Significativo, type CapituloDef,
+} from "@/components/regresion/piezas";
 
 interface FilaCampo {
   id: number;
@@ -38,37 +36,6 @@ const EJEMPLO_BOTES: FilaCampo[] = [
   ["Maverik II", "3", "1205"], ["Starlite 100", "2", "583"], ["Fat Pack Cat", "3", "1048"],
 ].map(([etiqueta, x, y], i) => ({ id: i + 1, etiqueta, x, y }));
 
-const NIVELES = [0.1, 0.05, 0.01];
-
-/** Números de tabla: decimales fijos y separador de miles, para que las columnas se alineen. */
-const fmtTabla = (n: number, d: number) =>
-  Number.isFinite(n)
-    ? n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })
-    : "—";
-
-/** Cuántos decimales lleva una columna según el tamaño de sus valores. */
-const decimalesPara = (valores: number[]) => {
-  const m = Math.max(0, ...valores.map(v => Math.abs(v)).filter(Number.isFinite));
-  return m >= 100 ? 2 : 4;
-};
-
-/** Decimales con los que vienen capturados los datos (4.0 → 1, 1595 → 0), hasta 4. */
-const decimalesOriginales = (valores: number[]) =>
-  Math.min(4, Math.max(0, ...valores.map(v => {
-    const t = String(v);
-    return t.includes(".") ? t.split(".")[1].length : 0;
-  })));
-
-const fmtP = (p: number) => (!Number.isFinite(p) ? "—" : p < 0.0001 ? "< 0.0001" : fmt(p, 4));
-const fmtInf = (x: number, d = 4) => (x === Infinity ? "∞" : x === -Infinity ? "−∞" : fmt(x, d));
-
-/** Pone en minúscula la primera letra para usar un nombre a media oración
- *  ("Capacidad para equipaje" → "capacidad para equipaje"), salvo siglas como "PIB". */
-const enOracion = (s: string) =>
-  s.length > 1 && s[1] === s[1].toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(s[1])
-    ? s
-    : s.charAt(0).toLowerCase() + s.slice(1);
-
 /** Ecuación ŷ = b₀ ± b₁x con el signo bien puesto. */
 const ecuacion = (b0: number, b1: number, d: number) =>
   `ŷ = ${fmt(b0, d)} ${b1 < 0 ? "−" : "+"} ${fmt(Math.abs(b1), d)}x`;
@@ -79,7 +46,7 @@ const ecuacionTex = (b0: number, b1: number, d: number) =>
 
 type CapituloId = "modelo" | "calculo" | "inferencia" | "supuestos";
 
-const CAPITULOS: { id: CapituloId; n: string; t: string; corto: string; d: string }[] = [
+const CAPITULOS: CapituloDef<CapituloId>[] = [
   { id: "modelo", n: "I", t: "El modelo", corto: "Modelo", d: "Gráfica, ecuación, lectura y predicción" },
   { id: "calculo", n: "II", t: "El cálculo", corto: "Cálculo", d: "La tabla de clase y el desarrollo" },
   { id: "inferencia", n: "III", t: "La inferencia", corto: "Inferencia", d: "r², tabla ANOVA y coeficientes" },
@@ -145,81 +112,6 @@ const SUPUESTOS: { id: SupuestoId; titulo: string; tex: string; idea: string; vi
     vistas: ["x-estandar", "normal-residuos", "normal-excel"] },
 ];
 
-function Capitulo({ id, children }: { id: CapituloId; children: React.ReactNode }) {
-  return (
-    <section id={`panel-${id}`} role="tabpanel" aria-labelledby={`tab-${id}`} className="space-y-6">
-      {children}
-    </section>
-  );
-}
-
-/** Control segmentado pequeño para cambiar de vista dentro de una tarjeta. */
-function Segmentos<T extends string>({ opciones, valor, onCambio, etiqueta }: {
-  opciones: { id: T; t: string }[]; valor: T; onCambio: (v: T) => void; etiqueta: string;
-}) {
-  return (
-    <div role="group" aria-label={etiqueta}
-      className="inline-flex flex-wrap gap-1 p-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-2)]/45">
-      {opciones.map(o => (
-        <button
-          key={o.id}
-          onClick={() => onCambio(o.id)}
-          aria-pressed={valor === o.id}
-          className={cn(
-            "px-2.5 py-1 rounded-[6px] text-[12px] transition-colors",
-            valor === o.id ? "bg-white/[.07] text-white" : "text-[var(--muted)] hover:text-white",
-          )}
-        >
-          {o.t}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Encabezado({ eyebrow, titulo, nota }: { eyebrow: string; titulo: string; nota?: string }) {
-  return (
-    <div className="flex items-end justify-between gap-4">
-      <div>
-        <span className="eyebrow">{eyebrow}</span>
-        <h2 className="h-section mt-1.5">{titulo}</h2>
-      </div>
-      {nota && (
-        <p className="hidden md:block max-w-sm text-[13px] text-[var(--muted)] text-right leading-relaxed">
-          {nota}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Chip({ activo, onClick, color, children }: {
-  activo: boolean; onClick: () => void; color: string; children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={activo}
-      className={cn(
-        "inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-[12px] transition-colors",
-        activo
-          ? "border-[var(--border-strong)] bg-white/[.05] text-white"
-          : "border-[var(--border)] text-[var(--muted-2)] hover:text-[var(--muted)]",
-      )}
-    >
-      <span
-        className="h-2 w-2 rounded-full transition-opacity"
-        style={{ background: color, opacity: activo ? 1 : 0.35 }}
-      />
-      {children}
-    </button>
-  );
-}
-
-const botonSecundario =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-2)]/50 text-[12.5px] text-[var(--muted)] hover:text-white hover:border-[var(--border-strong)] transition-colors";
-const botonPrimario =
-  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--r-sm)] border border-[var(--accent)]/45 bg-[var(--accent)]/12 text-[12.5px] text-white hover:bg-[var(--accent)]/20 transition-colors";
 
 export default function RegresionPage() {
   const [filas, setFilas] = useState<FilaCampo[]>(EJEMPLO_BOTES);
@@ -240,9 +132,7 @@ export default function RegresionPage() {
 
   const irA = (id: CapituloId) => {
     setCapitulo(id);
-    // Si se cambia de pestaña desde abajo, se sube al inicio del capítulo.
-    const barra = document.getElementById("pestanas");
-    if (barra && barra.getBoundingClientRect().top < 0) barra.scrollIntoView({ block: "start" });
+    subirAPestanas();
   };
   const elegirSupuesto = (id: SupuestoId) => {
     setSupuesto(id);
@@ -791,35 +681,7 @@ export default function RegresionPage() {
             </div>
 
             <div className="pt-3.5 border-t border-[var(--border)]">
-              <div className="label mb-2">Nivel de significancia α</div>
-              <div className="flex gap-1.5">
-                <Input
-                  type="number" step="0.001" min="0" max="1"
-                  value={alphaRaw}
-                  onChange={e => setAlphaRaw(e.target.value)}
-                  aria-label="Nivel de significancia"
-                  className={cn("w-[38%]", !alphaValido && "border-[#ef4444]/60")}
-                />
-                {NIVELES.map(a => (
-                  <button
-                    key={a}
-                    onClick={() => setAlphaRaw(String(a))}
-                    className={cn(
-                      "num flex-1 rounded-[var(--r-sm)] border text-[12.5px] transition-colors",
-                      alpha === a
-                        ? "bg-[var(--accent)]/12 border-[var(--accent)]/45 text-white"
-                        : "bg-[var(--surface-2)]/50 border-[var(--border)] text-[var(--muted)] hover:text-white hover:border-[var(--border-strong)]",
-                    )}
-                  >
-                    {fmt(a, 2)}
-                  </button>
-                ))}
-              </div>
-              <p className={cn("mt-1.5 text-[12px]", alphaValido ? "text-[var(--muted-2)]" : "text-[#ef4444]")}>
-                {alphaValido
-                  ? <>Confianza del <span className="num">{confianzaPct}%</span> para intervalos y pruebas.</>
-                  : "α debe ser un número entre 0 y 1 (por ejemplo 0.04)."}
-              </p>
+              <SelectorAlpha alphaRaw={alphaRaw} setAlphaRaw={setAlphaRaw} />
             </div>
           </Card>
         </div>
@@ -834,58 +696,7 @@ export default function RegresionPage() {
       {r.ok && (
         <>
           {/* ── Pestañas de capítulos ──────────────────── */}
-          <div id="pestanas" className="sticky top-0 z-30 -mx-3 px-3 py-2.5 bg-[var(--background)]/85 backdrop-blur-md border-b border-[var(--border)]">
-            <div
-              role="tablist"
-              aria-label="Capítulos del módulo"
-              className="grid grid-cols-4 gap-2"
-              onKeyDown={e => {
-                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-                const i = CAPITULOS.findIndex(c => c.id === capitulo);
-                const sig = CAPITULOS[(i + (e.key === "ArrowRight" ? 1 : CAPITULOS.length - 1)) % CAPITULOS.length].id;
-                irA(sig);
-                document.getElementById(`tab-${sig}`)?.focus();
-              }}
-            >
-              {CAPITULOS.map(c => {
-                const activo = c.id === capitulo;
-                return (
-                  <button
-                    key={c.id}
-                    id={`tab-${c.id}`}
-                    role="tab"
-                    aria-selected={activo}
-                    aria-controls={`panel-${c.id}`}
-                    tabIndex={activo ? 0 : -1}
-                    onClick={() => irA(c.id)}
-                    className={cn(
-                      "group flex items-start justify-center sm:justify-start gap-2.5 rounded-[var(--r-md)] border px-1.5 py-2 sm:px-4 sm:py-3 text-center sm:text-left transition-colors min-w-0",
-                      activo
-                        ? "border-[var(--accent)]/45 bg-[var(--accent)]/[.08]"
-                        : "border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-white/[.015]",
-                    )}
-                  >
-                    <span className={cn(
-                      "hidden sm:inline num text-[12.5px] pt-px w-5 shrink-0 transition-colors",
-                      activo ? "text-[var(--accent)]" : "text-[var(--muted-2)] group-hover:text-[var(--muted)]",
-                    )}>
-                      {c.n}
-                    </span>
-                    <span className="flex flex-col gap-0.5 min-w-0">
-                      <span className={cn(
-                        "text-[11.5px] sm:text-[13.5px] font-medium truncate transition-colors",
-                        activo ? "text-white" : "text-[var(--muted)] group-hover:text-white",
-                      )}>
-                        <span className="sm:hidden">{c.corto}</span>
-                        <span className="hidden sm:inline">{c.t}</span>
-                      </span>
-                      <span className="hidden md:block text-[11.5px] text-[var(--muted-2)] leading-snug">{c.d}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <BarraCapitulos capitulos={CAPITULOS} actual={capitulo} onCambio={irA} />
 
           {/* ════════════ I · EL MODELO ════════════ */}
           {capitulo === "modelo" && (
@@ -1464,7 +1275,7 @@ export default function RegresionPage() {
                   </p>
                   {alphaValido && (
                     <p className="num text-[12px] text-[var(--muted)] mt-2">
-                      {fmtInf(r.F, 3)} {seRechaza ? ">" : "≤"} {fmt(fCrit, 3)} · p = {fmtP(r.valorP)} {r.valorP < alpha ? "<" : "≥"} {alphaTxt}
+                      {fmtInf(r.F, 3)} {seRechaza ? ">" : "≤"} {fmt(fCrit, 3)} · {pTxt(r.valorP)} {r.valorP < alpha ? "<" : "≥"} {alphaTxt}
                     </p>
                   )}
                 </div>
@@ -1510,12 +1321,7 @@ export default function RegresionPage() {
                           <td className="num py-3 pr-4 text-right">{fmtTabla(c.b - tCrit * c.ee, 4)}</td>
                           <td className="num py-3 pr-4 text-right">{fmtTabla(c.b + tCrit * c.ee, 4)}</td>
                           <td className="py-3 text-right">
-                            {sig === null ? "—" : (
-                              <span className={cn("text-[12px] px-2 py-0.5 rounded-full border",
-                                sig ? "border-[var(--accent-2)]/45 text-[var(--accent-2)]" : "border-[var(--border-strong)] text-[var(--muted)]")}>
-                                {sig ? "Sí" : "No"}
-                              </span>
-                            )}
+                            <Significativo sig={sig} />
                           </td>
                         </tr>
                       );

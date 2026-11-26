@@ -264,7 +264,11 @@ const posicion = (i: number, n: number) => (i + 0.5) / n;
  *    residuos estandarizados ordenados contra la z que les correspondería
  *    en una normal estándar. Si el error es normal, quedan sobre una recta.
  */
-export function diagnosticar(r: ResultadoRegresion, invNormal: (p: number) => number): Diagnostico {
+export function diagnosticar(
+  // Solo usa n, SCE, y y los residuos, así que sirve igual para la regresión múltiple.
+  r: { n: number; SCE: number; filas: { y: number; residuo: number }[] },
+  invNormal: (p: number) => number,
+): Diagnostico {
   const n = r.n;
   const desvResiduos = Math.sqrt(r.SCE / (n - 1));
   const estandarizados = r.filas.map(f => (desvResiduos > 0 ? f.residuo / desvResiduos : 0));

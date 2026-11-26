@@ -37,11 +37,13 @@ C:\ProyectoProbabilidad\
 │   │   ├── t-student/page.tsx  ← módulo t de Student  "/t-student"
 │   │   ├── anova/page.tsx      ← módulo de ANOVA      "/anova"
 │   │   ├── regresion/page.tsx  ← regresión lineal simple "/regresion"
+│   │   ├── regresion-multiple/page.tsx ← regresión múltiple "/regresion-multiple"
 │   │   └── problemas/page.tsx
 │   │
 │   ├── components/             ← piezas de UI reutilizables
 │   │   ├── Sidebar.tsx         ← menú lateral izquierdo
 │   │   ├── PlotClient.tsx      ← wrapper de Plotly
+│   │   ├── regresion/piezas.tsx ← piezas que comparten las dos regresiones (pestañas, α, colores)
 │   │   └── ui/                 ← botones, cards, inputs
 │   │
 │   └── lib/                    ← lógica/matemáticas sin UI
@@ -53,6 +55,7 @@ C:\ProyectoProbabilidad\
 │       ├── anova.ts            ← sumas de cuadrados y tabla ANOVA
 │       ├── lsd.ts              ← LSD de Fisher, comparaciones por pares
 │       ├── regresion.ts        ← mínimos cuadrados, r², ANOVA de la regresión, predicción
+│       ├── regresionMultiple.ts ← matrices, (XᵀX)⁻¹, F global, t por variable, VIF
 │       └── utils.ts            ← helpers (cn, parseNumberList, fmt)
 │
 ├── package.json                ← lista de dependencias
@@ -451,6 +454,75 @@ se obtienen las tres sumas.
 > r = 0.9148, r² = 0.8369, r² ajustado = 0.8136, error típico = 227.4727, F = 35.92,
 > valor p = 0.0005, intervalos de b₀ [−1,704.5293, −13.9829] y de b₁ [386.7443, 890.7679], y
 > ŷ(3) = 1,057.01. Todo coincide con Excel.
+
+---
+
+## 🧊 El módulo de Regresión lineal múltiple
+
+Archivos: `src/app/regresion-multiple/page.tsx` (interfaz) y `src/lib/regresionMultiple.ts` (matemáticas)
+
+### La idea en una frase
+Lo mismo que la regresión simple, pero con **varias variables x a la vez** (hasta 5):
+
+```
+ŷ = b₀ + b₁x₁ + b₂x₂ + … + bₖxₖ
+```
+
+Con dos variables x, en lugar de una recta se ajusta un **plano**. El criterio no cambia: los
+coeficientes son los que hacen más chica la suma de los errores al cuadrado.
+
+### Cómo se calcula (con matrices, como en el libro)
+```
+b = (XᵀX)⁻¹ Xᵀy
+```
+1. **X** lleva una columna de unos (para b₀) y una columna por variable; **y** es la columna de y.
+2. **XᵀX** y **Xᵀy** son puras sumas: n, Σx₁, Σx₁², Σx₁x₂, Σy, Σx₁y…
+3. Escribir XᵀX·b = Xᵀy renglón por renglón da las **ecuaciones normales** (otra forma de
+   resolverlo, la página también las muestra).
+4. **(XᵀX)⁻¹** se saca por Gauss-Jordan. Su diagonal (c₀₀, c₁₁, …) da después el error típico de
+   cada coeficiente: s_bⱼ = s·√cⱼⱼ.
+5. **b** es el producto de la inversa por Xᵀy.
+
+Cada paso dice qué función de Excel lo hace: `MMULT`, `TRANSPONER` y `MINVERSA`.
+
+> **Detalle técnico:** antes de invertir, XᵀX se escala para que su diagonal valga 1. Así una
+> variable en miles y otra en décimas no confunden la detección de una matriz sin inversa.
+
+### Cómo está organizada la página
+Las mismas cuatro pestañas que la regresión simple:
+
+| Pestaña | Qué tiene |
+|---|---|
+| **I · El modelo** | Plano en 3D que se puede girar (con 2 variables) o y contra ŷ (con 1, 3 o más), ecuación, lectura con «manteniendo constante», predicción con intervalos |
+| **II · El cálculo** | Las matrices paso a paso y la tabla de ajuste con STC, SCR y SCE |
+| **III · La inferencia** | R² y R² ajustado, prueba F global, prueba t de cada variable, conclusión y multicolinealidad |
+| **IV · Supuestos** | El mismo visor de supuestos, con ŷ contra residuos como gráfica principal y una gráfica de residuos por cada x |
+
+### Lo nuevo respecto a la regresión simple
+- **«Manteniendo constante».** Cada bⱼ se interpreta con las demás variables fijas: *«Por cada
+  milla adicional, el tiempo estimado aumenta 0.0611 horas, manteniendo constante el número de
+  entregas»*.
+- **R² ajustado.** Agregar una variable siempre sube R², aunque no sirva. R² ajustado le cobra un
+  grado de libertad a cada variable: R²aj = 1 − (1 − R²)(n − 1)/(n − k − 1).
+- **Grados de libertad:** regresión k, error n − k − 1, total n − 1.
+- **Dos pruebas distintas.** La **F global** dice si *al menos una* variable sirve
+  (H₀: β₁ = β₂ = … = 0). La **t de cada coeficiente** dice cuál sirve, con las demás dentro del
+  modelo. Ya no se cumple t² = F.
+- **Multicolinealidad.** Si dos x están muy correlacionadas, el modelo no puede separar sus efectos.
+  La página muestra la matriz de correlación entre las x y el **VIF** = 1/(1 − R²ⱼ) de cada una
+  (más de 5: cuidado; más de 10: grave). Si la F sale significativa pero ninguna t, lo señala como
+  el síntoma típico.
+- **Extrapolación oculta.** Aunque cada x₀ esté dentro de su rango, la combinación puede no
+  parecerse a ningún dato. Se detecta con h = x₀ᵀ(XᵀX)⁻¹x₀: si es mayor que la de todos los datos,
+  la página avisa.
+- **Pegar desde Excel con varias columnas.** Si los encabezados terminan en `y`, `x1`, `x2`…, cada
+  columna se acomoda sola. Si no, cada columna tiene un selector **y / x / omitir**. Una primera
+  columna 1, 2, 3… («Semana», «Viaje») se reconoce como numeración y se usa como etiqueta.
+
+> **Verificado** con el ejemplo de Butler Trucking (Anderson, Sweeney y Williams):
+> ŷ = −0.8687 + 0.0611x₁ + 0.9234x₂, R² = 0.9038, R² ajustado = 0.8763, F = 32.88, s = 0.5731,
+> t de b₁ = 6.18 y de b₂ = 4.18. Todo coincide con numpy. Con una sola x da exactamente lo mismo
+> que el módulo de regresión simple.
 
 ---
 

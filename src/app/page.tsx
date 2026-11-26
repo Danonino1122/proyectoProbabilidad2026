@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, ChartScatter, BookOpen } from "lucide-react";
+import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, ChartScatter, Axis3d, BookOpen } from "lucide-react";
 import { InlineMath } from "react-katex";
 
 const modules = [
@@ -58,8 +58,17 @@ const modules = [
     tag: "Inferencia estadística",
   },
   {
-    href: "/problemas",
+    href: "/regresion-multiple",
     n: "07",
+    title: "Regresión lineal múltiple",
+    desc: "Varias variables x a la vez. Plano de regresión en 3D, cálculo con matrices paso a paso, R² ajustado, prueba F global, prueba t por variable y multicolinealidad.",
+    formula: "\\mathbf{b} = (X^{T}X)^{-1}X^{T}\\mathbf{y}",
+    icon: Axis3d,
+    tag: "Inferencia estadística",
+  },
+  {
+    href: "/problemas",
+    n: "08",
     title: "Colección de problemas resueltos",
     desc: "Diez problemas aplicados sobre la distribución normal estándar, con respuesta oculta para autoevaluación.",
     formula: "P(Z \\leq z) = \\Phi(z)",
@@ -120,7 +129,7 @@ export default function Home() {
               <span className="text-[var(--accent-2)]">distribución normal estándar</span>, la{" "}
               <span className="text-[var(--accent-2)]">t de Student</span>, el{" "}
               <span className="text-[var(--accent-2)]">análisis de varianza</span> y la{" "}
-              <span className="text-[var(--accent-2)]">regresión lineal</span>, acompañada de
+              <span className="text-[var(--accent-2)]">regresión lineal</span> simple y múltiple, acompañada de
               una colección de problemas resueltos.
             </p>
           </div>
@@ -134,7 +143,7 @@ export default function Home() {
         {/* Abstract metadata grid */}
         <dl className="mt-7 grid grid-cols-2 md:grid-cols-4 gap-y-6 gap-x-8">
           {[
-            { k: "Módulos", v: "07" },
+            { k: "Módulos", v: "08" },
             { k: "Problemas", v: "10" },
             { k: "Fórmulas", v: "KaTeX" },
             { k: "Gráficas", v: "Plotly" },
@@ -151,7 +160,7 @@ export default function Home() {
       <section aria-labelledby="index-title" className="space-y-7">
         <header className="space-y-5">
           <div className="rule-num" aria-hidden>
-            <span className="rule-num__plate">ÍNDICE · 01—07</span>
+            <span className="rule-num__plate">ÍNDICE · 01—08</span>
           </div>
           <div className="flex items-end justify-between gap-6">
             <div className="space-y-2">
@@ -159,7 +168,7 @@ export default function Home() {
               <h2 id="index-title" className="h-section">Contenido del software</h2>
             </div>
             <span className="num text-[11px] text-[var(--muted-2)] tracking-[0.25em] hidden md:inline">
-              7 módulos
+              8 módulos
             </span>
           </div>
         </header>
