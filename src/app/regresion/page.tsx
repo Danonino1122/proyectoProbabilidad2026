@@ -1,17 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BlockMath } from "react-katex";
+import { BlockMath, InlineMath } from "react-katex";
 import { Plus, Trash2, RotateCcw, ClipboardPaste, Eraser, X } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Stat } from "@/components/ui/Stat";
-import type { Data, PlotMouseEvent } from "plotly.js";
+import type { Data, Layout, PlotMouseEvent } from "plotly.js";
 import PlotClient, { darkLayout } from "@/components/PlotClient";
 import {
   calcularRegresion, predecir, tCriticoRegresion, fCriticoRegresion,
   describirCorrelacion, leerNumero, leerTablaPegada, leerEncabezados,
+  diagnosticar, leerListaX,
 } from "@/lib/regresion";
+import { invNormal } from "@/lib/normal";
 import { cn, fmt } from "@/lib/utils";
 
 // ── Colores con significado ─────────────────────────────
@@ -75,16 +77,103 @@ const ecuacionTex = (b0: number, b1: number, d: number) =>
 
 // ── Piezas de maquetación ───────────────────────────────
 
-function Capitulo({ id, numero, titulo, children }: {
-  id: string; numero: string; titulo: string; children: React.ReactNode;
-}) {
+type CapituloId = "modelo" | "calculo" | "inferencia" | "supuestos";
+
+const CAPITULOS: { id: CapituloId; n: string; t: string; corto: string; d: string }[] = [
+  { id: "modelo", n: "I", t: "El modelo", corto: "Modelo", d: "Gráfica, ecuación, lectura y predicción" },
+  { id: "calculo", n: "II", t: "El cálculo", corto: "Cálculo", d: "La tabla de clase y el desarrollo" },
+  { id: "inferencia", n: "III", t: "La inferencia", corto: "Inferencia", d: "r², tabla ANOVA y coeficientes" },
+  { id: "supuestos", n: "IV", t: "Supuestos", corto: "Supuestos", d: "Residuos y supuestos del error" },
+];
+
+// ── Supuestos del error y las gráficas que los revisan ──
+
+type VistaId = "x-residuo" | "yhat-residuo" | "x-estandar" | "orden" | "normal-residuos" | "normal-excel";
+type SupuestoId = "media" | "varianza" | "independencia" | "normalidad";
+
+const VISTAS: Record<VistaId, { corto: string; titulo: string; como: string; alerta: string }> = {
+  "x-residuo": {
+    corto: "x contra y − ŷ",
+    titulo: "x contra los residuos y − ŷ",
+    como: "Si el modelo es adecuado, los puntos forman una banda horizontal pareja alrededor de 0, sin ninguna forma.",
+    alerta: "Una curva (la relación no es lineal) o un embudo que se abre o se cierra (la varianza no es constante).",
+  },
+  "yhat-residuo": {
+    corto: "ŷ contra y − ŷ",
+    titulo: "ŷ contra los residuos y − ŷ",
+    como: "Misma lectura: una banda horizontal pareja alrededor de 0. Con una sola x se ve igual que la gráfica contra x, solo reescalada; en regresión múltiple es la principal.",
+    alerta: "Que la dispersión crezca o se cierre conforme crece ŷ (forma de embudo).",
+  },
+  "x-estandar": {
+    corto: "x contra estandarizados",
+    titulo: "x contra los residuales estandarizados",
+    como: "Cada residuo dividido entre la desviación estándar de los residuos, igual que los «Residuos estándares» de Excel. Si el error es normal, cerca del 95 % queda entre −2 y 2.",
+    alerta: "Puntos más allá de ±2 son posibles datos atípicos; si hay varios, el error no parece normal.",
+  },
+  "orden": {
+    corto: "Orden de los datos",
+    titulo: "Residuos en el orden de captura",
+    como: "Los residuos en el orden en que se escribieron los datos. Deben saltar al azar arriba y abajo de 0.",
+    alerta: "Rachas largas del mismo signo o una tendencia. Solo tiene sentido si el orden significa algo, como el tiempo.",
+  },
+  "normal-residuos": {
+    corto: "Probabilidad normal",
+    titulo: "Probabilidad normal de los residuos",
+    como: "Cada residuo estandarizado contra el valor z que le tocaría si los errores fueran normales. Si el supuesto se cumple, los puntos quedan cerca de la diagonal.",
+    alerta: "Puntos que se separan de la diagonal en forma de S o en los extremos.",
+  },
+  "normal-excel": {
+    corto: "Como Excel",
+    titulo: "Gráfico de probabilidad normal (Excel)",
+    como: "Es el que genera Análisis de datos › Regresión: los valores de y ordenados contra su percentil. Si quedan casi en línea recta, y se parece a una normal.",
+    alerta: "Excel grafica y, no los residuos: revisa la normalidad de y, no la del error. Úsalo para comparar con tu hoja, y la de residuos para concluir.",
+  },
+};
+
+const SUPUESTOS: { id: SupuestoId; titulo: string; tex: string; idea: string; vistas: VistaId[] }[] = [
+  { id: "media", titulo: "Media cero", tex: "E(\\varepsilon) = 0",
+    idea: "En promedio el error no se inclina ni hacia arriba ni hacia abajo de la recta.",
+    vistas: ["x-residuo", "yhat-residuo"] },
+  { id: "varianza", titulo: "Varianza constante", tex: "\\operatorname{Var}(\\varepsilon) = \\sigma^2",
+    idea: "La dispersión del error es la misma para cualquier valor de x.",
+    vistas: ["yhat-residuo", "x-residuo"] },
+  { id: "independencia", titulo: "Independencia", tex: "\\varepsilon_i \\text{ independientes}",
+    idea: "El error de un dato no influye en el de ningún otro.",
+    vistas: ["orden"] },
+  { id: "normalidad", titulo: "Normalidad", tex: "\\varepsilon \\sim N(0,\\ \\sigma^2)",
+    idea: "Los errores siguen una distribución normal.",
+    vistas: ["x-estandar", "normal-residuos", "normal-excel"] },
+];
+
+function Capitulo({ id, children }: { id: CapituloId; children: React.ReactNode }) {
   return (
-    <section id={id} className="space-y-6 scroll-mt-8">
-      <div className="rule-num" aria-hidden>
-        <span className="rule-num__plate">{numero} · {titulo.toUpperCase()}</span>
-      </div>
+    <section id={`panel-${id}`} role="tabpanel" aria-labelledby={`tab-${id}`} className="space-y-6">
       {children}
     </section>
+  );
+}
+
+/** Control segmentado pequeño para cambiar de vista dentro de una tarjeta. */
+function Segmentos<T extends string>({ opciones, valor, onCambio, etiqueta }: {
+  opciones: { id: T; t: string }[]; valor: T; onCambio: (v: T) => void; etiqueta: string;
+}) {
+  return (
+    <div role="group" aria-label={etiqueta}
+      className="inline-flex flex-wrap gap-1 p-1 rounded-[var(--r-sm)] border border-[var(--border)] bg-[var(--surface-2)]/45">
+      {opciones.map(o => (
+        <button
+          key={o.id}
+          onClick={() => onCambio(o.id)}
+          aria-pressed={valor === o.id}
+          className={cn(
+            "px-2.5 py-1 rounded-[6px] text-[12px] transition-colors",
+            valor === o.id ? "bg-white/[.07] text-white" : "text-[var(--muted)] hover:text-white",
+          )}
+        >
+          {o.t}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -145,6 +234,20 @@ export default function RegresionPage() {
   const [verBandas, setVerBandas] = useState(false);
   const [pegando, setPegando] = useState(false);
   const [textoPegado, setTextoPegado] = useState("");
+  const [capitulo, setCapitulo] = useState<CapituloId>("modelo");
+  const [supuesto, setSupuesto] = useState<SupuestoId>("media");
+  const [vista, setVista] = useState<VistaId>("x-residuo");
+
+  const irA = (id: CapituloId) => {
+    setCapitulo(id);
+    // Si se cambia de pestaña desde abajo, se sube al inicio del capítulo.
+    const barra = document.getElementById("pestanas");
+    if (barra && barra.getBoundingClientRect().top < 0) barra.scrollIntoView({ block: "start" });
+  };
+  const elegirSupuesto = (id: SupuestoId) => {
+    setSupuesto(id);
+    setVista(SUPUESTOS.find(s => s.id === id)!.vistas[0]);
+  };
 
   // ── Edición de datos ────────────────────────────────
   const siguienteId = useMemo(() => Math.max(0, ...filas.map(f => f.id)) + 1, [filas]);
@@ -169,7 +272,13 @@ export default function RegresionPage() {
   const encabezados = useMemo(() => leerEncabezados(textoPegado), [textoPegado]);
   const aplicarPegado = () => {
     if (filasPegadas.length === 0) return;
-    setFilas(filasPegadas.map((f, i) => ({ id: i + 1, ...f })));
+    setFilas(filasPegadas.map((f, i) => ({
+      id: i + 1,
+      etiqueta: f.etiqueta,
+      // Si el encabezado marca (y, x), se voltean para que x quede donde va.
+      x: encabezados?.invertido ? f.y : f.x,
+      y: encabezados?.invertido ? f.x : f.y,
+    })));
     if (encabezados) {
       // Los encabezados indican que es otro problema: las unidades del anterior
       // ya no aplican, así que se vacían en lugar de dejar unas equivocadas.
@@ -201,8 +310,10 @@ export default function RegresionPage() {
   const fCrit = r.ok && alphaValido ? fCriticoRegresion(r, alpha) : NaN;
   const seRechaza = r.ok && alphaValido && (r.F === Infinity || (Number.isFinite(r.F) && r.F > fCrit));
 
-  const x0 = leerNumero(x0Raw);
-  const pred = r.ok && Number.isFinite(x0) ? predecir(r, x0, tCrit) : null;
+  const x0s = leerListaX(x0Raw);
+  const preds = r.ok ? x0s.map(x => predecir(r, x, tCrit)) : [];
+  const pred = preds.length === 1 ? preds[0] : null;
+  const diag = useMemo(() => (r.ok ? diagnosticar(r, invNormal) : null), [r]);
 
   const iSel = seleccion === null ? -1 : validas.findIndex(v => v.id === seleccion);
   const filaSel = iSel >= 0 && r.ok ? r.filas[iSel] : null;
@@ -220,7 +331,8 @@ export default function RegresionPage() {
   const rangoX = ((): [number, number] => {
     if (!r.ok) return [0, 1];
     let lo = r.minX, hi = r.maxX;
-    if (pred && Number.isFinite(pred.yGorro)) { lo = Math.min(lo, x0); hi = Math.max(hi, x0); }
+    // Las predicciones se incluyen para que su marca no quede fuera de la gráfica.
+    for (const x of x0s) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
     const pad = (hi - lo) * 0.12 || 1;
     return [lo - pad, hi + pad];
   })();
@@ -314,9 +426,10 @@ export default function RegresionPage() {
       showlegend: false,
     });
 
-    if (pred && Number.isFinite(pred.yGorro)) {
+    if (preds.length > 0) {
       t.push({
-        x: [pred.x0], y: [pred.yGorro], type: "scatter", mode: "markers", name: "Predicción",
+        x: preds.map(p => p.x0), y: preds.map(p => p.yGorro), type: "scatter", mode: "markers",
+        name: preds.length > 1 ? "Predicciones" : "Predicción",
         hovertemplate: `Predicción<br>x₀ = %{x}<br>ŷ = %{y:.2f}<extra></extra>`,
         marker: { symbol: "diamond", size: 12, color: "rgba(0,0,0,0)", line: { color: C_SELECCION, width: 2 } },
       });
@@ -358,6 +471,150 @@ export default function RegresionPage() {
 
   const pctExplicado = r.ok && Number.isFinite(r.r2) ? r.r2 * 100 : NaN;
 
+  // ── Gráfica del visor de supuestos ──────────────────
+  const graficaVista = ((): { data: Data[]; layout: Partial<Layout>; dato?: string } => {
+    const vacio = { data: [], layout: { ...darkLayout } };
+    if (!r.ok || !diag) return vacio;
+
+    const ids = validas.map(v => v.id);
+    const marcador = (color: string) => ({
+      size: ids.map(id => (id === seleccion ? 13 : 9)),
+      color: ids.map(id => (id === seleccion ? C_SELECCION : color)),
+      line: { color: "#0a0a0f", width: 1.5 },
+    });
+    const base = {
+      ...darkLayout, height: 320, autosize: true, showlegend: false,
+      margin: { l: 60, r: 16, t: 10, b: 46 },
+    };
+    const lineaCero = {
+      type: "line" as const, xref: "paper" as const, x0: 0, x1: 1, y0: 0, y1: 0,
+      line: { color: C_EXPLICADO, width: 1.5 },
+    };
+    const sumaE = r.filas.reduce((s, f) => s + f.residuo, 0);
+    const datoSuma = `Σ(yᵢ − ŷᵢ) = ${fmt(Math.abs(sumaE) < 1e-9 ? 0 : sumaE, 4)}: con mínimos cuadrados los residuos siempre suman cero.`;
+
+    switch (vista) {
+      case "x-residuo":
+        return {
+          data: [{
+            x: r.filas.map(f => f.x), y: r.filas.map(f => f.residuo),
+            customdata: ids, text: r.filas.map(f => f.etiqueta), type: "scatter", mode: "markers",
+            hovertemplate: "<b>%{text}</b><br>x = %{x}<br>y − ŷ = %{y:.4f}<extra></extra>",
+            marker: marcador(C_ERROR),
+          }],
+          layout: {
+            ...base, shapes: [lineaCero],
+            xaxis: { ...darkLayout.xaxis, title: { text: nombreX || "x" }, zeroline: false },
+            yaxis: { ...darkLayout.yaxis, title: { text: "Residuo y − ŷ" }, zeroline: false },
+          },
+          dato: datoSuma,
+        };
+      case "yhat-residuo":
+        return {
+          data: [{
+            x: r.filas.map(f => f.yGorro), y: r.filas.map(f => f.residuo),
+            customdata: ids, text: r.filas.map(f => f.etiqueta), type: "scatter", mode: "markers",
+            hovertemplate: "<b>%{text}</b><br>ŷ = %{x:.4f}<br>y − ŷ = %{y:.4f}<extra></extra>",
+            marker: marcador(C_ERROR),
+          }],
+          layout: {
+            ...base, shapes: [lineaCero],
+            xaxis: { ...darkLayout.xaxis, title: { text: "ŷ (valor estimado)" }, zeroline: false },
+            yaxis: { ...darkLayout.yaxis, title: { text: "Residuo y − ŷ" }, zeroline: false },
+          },
+          dato: datoSuma,
+        };
+      case "x-estandar": {
+        const e = diag.estandarizados;
+        const lim = Math.max(2.6, ...e.map(v => Math.abs(v) + 0.3));
+        const banda = (y: number) => ({
+          type: "line" as const, xref: "paper" as const, x0: 0, x1: 1, y0: y, y1: y,
+          line: { color: "rgba(237,237,240,0.35)", width: 1, dash: "dash" as const },
+        });
+        return {
+          data: [{
+            x: r.filas.map(f => f.x), y: e,
+            customdata: ids, text: r.filas.map(f => f.etiqueta), type: "scatter", mode: "markers",
+            hovertemplate: "<b>%{text}</b><br>x = %{x}<br>Residuo estándar = %{y:.4f}<extra></extra>",
+            marker: marcador(C_ERROR),
+          }],
+          layout: {
+            ...base, shapes: [lineaCero, banda(2), banda(-2)],
+            xaxis: { ...darkLayout.xaxis, title: { text: nombreX || "x" }, zeroline: false },
+            yaxis: { ...darkLayout.yaxis, title: { text: "Residual estandarizado" }, zeroline: false, range: [-lim, lim] },
+          },
+          dato: `${diag.dentroDe2} de ${r.n} residuos (${fmt((100 * diag.dentroDe2) / r.n, 1)}%) quedan entre −2 y 2 · s = √(SCE/(n − 1)) = ${fmt(diag.desvResiduos, 4)}`,
+        };
+      }
+      case "orden": {
+        let cambios = 0;
+        for (let i = 1; i < r.filas.length; i++) {
+          if (Math.sign(r.filas[i].residuo) !== Math.sign(r.filas[i - 1].residuo)) cambios++;
+        }
+        return {
+          data: [{
+            x: r.filas.map((_, i) => i + 1), y: r.filas.map(f => f.residuo),
+            customdata: ids, text: r.filas.map(f => f.etiqueta), type: "scatter", mode: "lines+markers",
+            hovertemplate: "<b>%{text}</b><br>Dato %{x}<br>y − ŷ = %{y:.4f}<extra></extra>",
+            line: { color: "rgba(245,158,11,0.35)", width: 1 },
+            marker: marcador(C_ERROR),
+          }],
+          layout: {
+            ...base, shapes: [lineaCero],
+            xaxis: { ...darkLayout.xaxis, title: { text: "Orden del dato" }, zeroline: false, dtick: r.n > 20 ? undefined : 1 },
+            yaxis: { ...darkLayout.yaxis, title: { text: "Residuo y − ŷ" }, zeroline: false },
+          },
+          dato: `El signo del residuo cambia ${cambios} de ${r.n - 1} veces posibles entre datos consecutivos.`,
+        };
+      }
+      case "normal-residuos": {
+        const pts = diag.normal;
+        const lo = Math.min(...pts.map(p => Math.min(p.z, p.residuo))) - 0.2;
+        const hi = Math.max(...pts.map(p => Math.max(p.z, p.residuo))) + 0.2;
+        return {
+          data: [
+            {
+              x: [lo, hi], y: [lo, hi], type: "scatter", mode: "lines", hoverinfo: "skip",
+              line: { color: C_EXPLICADO, width: 1.5 },
+            },
+            {
+              x: pts.map(p => p.z), y: pts.map(p => p.residuo),
+              customdata: pts.map(p => ids[p.indice]), text: pts.map(p => r.filas[p.indice].etiqueta),
+              type: "scatter", mode: "markers",
+              hovertemplate: "<b>%{text}</b><br>z = %{x:.4f}<br>Residuo estándar = %{y:.4f}<extra></extra>",
+              marker: {
+                size: pts.map(p => (ids[p.indice] === seleccion ? 13 : 9)),
+                color: pts.map(p => (ids[p.indice] === seleccion ? C_SELECCION : C_ERROR)),
+                line: { color: "#0a0a0f", width: 1.5 },
+              },
+            },
+          ],
+          layout: {
+            ...base,
+            xaxis: { ...darkLayout.xaxis, title: { text: "Puntuación normal z" }, zeroline: false },
+            yaxis: { ...darkLayout.yaxis, title: { text: "Residual estandarizado" }, zeroline: false },
+          },
+          dato: "Cada z sale de la normal estándar: z = Φ⁻¹((i − 0.5)/n), con los residuos ordenados de menor a mayor.",
+        };
+      }
+      case "normal-excel":
+        return {
+          data: [{
+            x: diag.excel.map(p => p.percentil), y: diag.excel.map(p => p.y),
+            type: "scatter", mode: "markers",
+            hovertemplate: "Percentil %{x:.2f}<br>y = %{y}<extra></extra>",
+            marker: { size: 9, color: C_PUNTO, line: { color: "#0a0a0f", width: 1.5 } },
+          }],
+          layout: {
+            ...base,
+            xaxis: { ...darkLayout.xaxis, title: { text: "Percentil de la muestra" }, zeroline: false, range: [0, 100] },
+            yaxis: { ...darkLayout.yaxis, title: { text: nombreY || "y" }, zeroline: false },
+          },
+          dato: `Percentiles: 100(i − 0.5)/n → ${diag.excel.slice(0, 3).map(p => fmt(p.percentil, 2)).join(", ")}${r.n > 3 ? ", …" : ""}`,
+        };
+    }
+  })();
+
   return (
     <div className="space-y-12">
       <header className="flex flex-col gap-3 max-w-2xl">
@@ -371,29 +628,6 @@ export default function RegresionPage() {
           <span className="text-white">mínimos cuadrados</span>.
         </p>
       </header>
-
-      {/* ── Índice de la página ─────────────────────────── */}
-      <nav aria-label="Secciones del módulo" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {[
-          { href: "#modelo", n: "I", t: "El modelo", d: "Gráfica, ecuación, lectura y predicción" },
-          { href: "#calculo", n: "II", t: "El cálculo", d: "La tabla de clase y el desarrollo" },
-          { href: "#inferencia", n: "III", t: "La inferencia", d: "r², tabla ANOVA, coeficientes y residuos" },
-        ].map(s => (
-          <a
-            key={s.href}
-            href={s.href}
-            className="group flex items-start gap-3 rounded-[var(--r-md)] border border-[var(--border)] px-4 py-3 hover:border-[var(--border-strong)] hover:bg-white/[.015] transition-colors"
-          >
-            <span className="num text-[13px] text-[var(--muted-2)] group-hover:text-[var(--accent)] transition-colors pt-px w-5">
-              {s.n}
-            </span>
-            <span className="flex flex-col gap-0.5">
-              <span className="text-[13.5px] font-medium text-white">{s.t}</span>
-              <span className="text-[12px] text-[var(--muted-2)] leading-snug">{s.d}</span>
-            </span>
-          </a>
-        ))}
-      </nav>
 
       {/* ── Datos ───────────────────────────────────────── */}
       <section className="space-y-4">
@@ -438,6 +672,11 @@ export default function RegresionPage() {
                     {encabezados.x && <><span className="num text-white">x</span> = <span className="text-white">{encabezados.x}</span></>}
                     {encabezados.x && encabezados.y && " · "}
                     {encabezados.y && <><span className="num text-white">y</span> = <span className="text-white">{encabezados.y}</span></>}
+                  </div>
+                )}
+                {encabezados?.invertido && (
+                  <div className="text-[#fcd34d]">
+                    Las columnas venían como (y, x): se acomodan solas al cargar.
                   </div>
                 )}
               </div>
@@ -594,8 +833,63 @@ export default function RegresionPage() {
 
       {r.ok && (
         <>
+          {/* ── Pestañas de capítulos ──────────────────── */}
+          <div id="pestanas" className="sticky top-0 z-30 -mx-3 px-3 py-2.5 bg-[var(--background)]/85 backdrop-blur-md border-b border-[var(--border)]">
+            <div
+              role="tablist"
+              aria-label="Capítulos del módulo"
+              className="grid grid-cols-4 gap-2"
+              onKeyDown={e => {
+                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                const i = CAPITULOS.findIndex(c => c.id === capitulo);
+                const sig = CAPITULOS[(i + (e.key === "ArrowRight" ? 1 : CAPITULOS.length - 1)) % CAPITULOS.length].id;
+                irA(sig);
+                document.getElementById(`tab-${sig}`)?.focus();
+              }}
+            >
+              {CAPITULOS.map(c => {
+                const activo = c.id === capitulo;
+                return (
+                  <button
+                    key={c.id}
+                    id={`tab-${c.id}`}
+                    role="tab"
+                    aria-selected={activo}
+                    aria-controls={`panel-${c.id}`}
+                    tabIndex={activo ? 0 : -1}
+                    onClick={() => irA(c.id)}
+                    className={cn(
+                      "group flex items-start justify-center sm:justify-start gap-2.5 rounded-[var(--r-md)] border px-1.5 py-2 sm:px-4 sm:py-3 text-center sm:text-left transition-colors min-w-0",
+                      activo
+                        ? "border-[var(--accent)]/45 bg-[var(--accent)]/[.08]"
+                        : "border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-white/[.015]",
+                    )}
+                  >
+                    <span className={cn(
+                      "hidden sm:inline num text-[12.5px] pt-px w-5 shrink-0 transition-colors",
+                      activo ? "text-[var(--accent)]" : "text-[var(--muted-2)] group-hover:text-[var(--muted)]",
+                    )}>
+                      {c.n}
+                    </span>
+                    <span className="flex flex-col gap-0.5 min-w-0">
+                      <span className={cn(
+                        "text-[11.5px] sm:text-[13.5px] font-medium truncate transition-colors",
+                        activo ? "text-white" : "text-[var(--muted)] group-hover:text-white",
+                      )}>
+                        <span className="sm:hidden">{c.corto}</span>
+                        <span className="hidden sm:inline">{c.t}</span>
+                      </span>
+                      <span className="hidden md:block text-[11.5px] text-[var(--muted-2)] leading-snug">{c.d}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* ════════════ I · EL MODELO ════════════ */}
-          <Capitulo id="modelo" numero="I" titulo="El modelo">
+          {capitulo === "modelo" && (
+          <Capitulo id="modelo">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
               <Card pad="md" className="lg:col-span-2">
                 <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
@@ -777,11 +1071,59 @@ export default function RegresionPage() {
                 <div className="flex items-center gap-2">
                   <span className="num text-[13px] text-[var(--muted)] shrink-0">x₀ =</span>
                   <Input value={x0Raw} onChange={e => setX0Raw(e.target.value)} inputMode="decimal"
-                    aria-label="Valor de x para predecir"
-                    className={cn(x0Raw.trim() !== "" && !Number.isFinite(x0) && "border-[#ef4444]/60")} />
+                    aria-label="Valores de x para predecir"
+                    className={cn(x0Raw.trim() !== "" && x0s.length === 0 && "border-[#ef4444]/60")} />
                 </div>
+                <p className="mt-1.5 text-[11.5px] text-[var(--muted-2)]">
+                  Para varios valores a la vez, sepáralos con comas: 1.5, 2
+                </p>
 
-                {pred ? (
+                {preds.length > 1 ? (
+                  <>
+                    <div className="mt-4 overflow-x-auto">
+                      <table className="w-full text-[12.5px] border-collapse whitespace-nowrap">
+                        <thead>
+                          <tr className="text-left">
+                            <th className="label font-medium pb-2 pr-3">x₀</th>
+                            <th className="label font-medium pb-2 pr-3 text-right">ŷ</th>
+                            <th className="label font-medium pb-2 pr-3 text-right">Confianza {confianzaPct}%</th>
+                            <th className="label font-medium pb-2 text-right">Predicción {confianzaPct}%</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {preds.map((p, i) => (
+                            <tr key={i} className="border-t border-[var(--border)]">
+                              <td className="num py-2 pr-3 text-white">
+                                {fmt(p.x0)}
+                                {p.extrapola && <span className="ml-1.5 text-[#fcd34d]" title="Fuera del rango observado: es extrapolar">*</span>}
+                              </td>
+                              <td className="num py-2 pr-3 text-right text-white font-semibold">{fmt(p.yGorro, 2)}</td>
+                              <td className="num py-2 pr-3 text-right text-[var(--muted)]">[{fmt(p.confianza[0], 2)}, {fmt(p.confianza[1], 2)}]</td>
+                              <td className="num py-2 text-right text-[var(--muted)]">[{fmt(p.prediccion[0], 2)}, {fmt(p.prediccion[1], 2)}]</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <ul className="mt-3 space-y-1 text-[12.5px] text-white leading-relaxed">
+                      {preds.map((p, i) => (
+                        <li key={i}>
+                          Con {nx} = {fmt(p.x0)}, el valor estimado de {ny} es{" "}
+                          <span className="num font-semibold">{fmt(p.yGorro, 2)}{uy ? ` ${uy}` : ""}</span>.
+                        </li>
+                      ))}
+                    </ul>
+                    {preds.some(p => p.extrapola) && (
+                      <p className="mt-3 text-[12px] text-[#fcd34d] leading-relaxed">
+                        * Fuera del rango observado ({fmt(r.minX)} a {fmt(r.maxX)}): es extrapolar.
+                      </p>
+                    )}
+                    <p className="mt-3 pt-3 border-t border-[var(--border)] text-[11.5px] text-[var(--muted-2)] leading-relaxed">
+                      Confianza: para el <em>promedio</em> de {ny} con ese x. Predicción: para <em>un</em> caso
+                      individual, por eso es más ancho.
+                    </p>
+                  </>
+                ) : pred ? (
                   <>
                     <div className="num font-semibold text-white text-[36px] leading-none mt-4">
                       ŷ = {fmt(pred.yGorro, 2)}
@@ -828,9 +1170,11 @@ export default function RegresionPage() {
               </Card>
             </div>
           </Capitulo>
+          )}
 
           {/* ════════════ II · EL CÁLCULO ════════════ */}
-          <Capitulo id="calculo" numero="II" titulo="El cálculo">
+          {capitulo === "calculo" && (
+          <Capitulo id="calculo">
             <Encabezado
               eyebrow="Tabla de cálculo"
               titulo="Columna por columna"
@@ -996,9 +1340,11 @@ export default function RegresionPage() {
               </ol>
             </Card>
           </Capitulo>
+          )}
 
           {/* ════════════ III · LA INFERENCIA ════════════ */}
-          <Capitulo id="inferencia" numero="III" titulo="La inferencia">
+          {capitulo === "inferencia" && (
+          <Capitulo id="inferencia">
             <Encabezado
               eyebrow="Resumen de la regresión"
               titulo="Qué tan bien ajusta la recta"
@@ -1200,59 +1546,203 @@ export default function RegresionPage() {
               </p>
             </Card>
 
+          </Capitulo>
+          )}
+          {/* ════════════ IV · SUPUESTOS ════════════ */}
+          {capitulo === "supuestos" && diag && (
+          <Capitulo id="supuestos">
             <Encabezado
-              eyebrow="Diagnóstico"
-              titulo="Gráfica de residuos"
-              nota="Sirve para revisar si una recta era buena idea en primer lugar."
+              eyebrow="Supuestos del error"
+              titulo="¿Se cumplen los supuestos?"
+              nota="Toca un supuesto para ver la gráfica que lo revisa."
+            />
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+              {/* Lista de supuestos */}
+              <Card pad="sm" className="lg:col-span-2 space-y-3">
+                <div className="px-1 pt-1">
+                  <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">
+                    El modelo supone que cada dato es la recta verdadera más un error aleatorio:
+                  </p>
+                  <BlockMath math={`y = \\beta_0 + \\beta_1 x + \\varepsilon`} />
+                  <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">
+                    y que ese error <InlineMath math="\varepsilon" /> cumple cuatro condiciones:
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  {SUPUESTOS.map((s, i) => {
+                    const activo = s.id === supuesto;
+                    return (
+                      <button
+                        key={s.id}
+                        onClick={() => elegirSupuesto(s.id)}
+                        aria-pressed={activo}
+                        className={cn(
+                          "w-full text-left rounded-[var(--r-md)] border px-3.5 py-3 transition-colors",
+                          activo
+                            ? "border-[var(--accent)]/45 bg-[var(--accent)]/[.08]"
+                            : "border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-white/[.015]",
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="flex items-baseline gap-2.5">
+                            <span className={cn("num text-[11.5px]", activo ? "text-[var(--accent)]" : "text-[var(--muted-2)]")}>
+                              {i + 1}
+                            </span>
+                            <span className={cn("text-[13.5px] font-medium", activo ? "text-white" : "text-[var(--muted)]")}>
+                              {s.titulo}
+                            </span>
+                          </span>
+                          <span className={cn("text-[12px] shrink-0", activo ? "text-white" : "text-[var(--muted-2)]")}>
+                            <InlineMath math={s.tex} />
+                          </span>
+                        </div>
+                        <p className="text-[12px] text-[var(--muted-2)] leading-snug mt-1 pl-[22px]">{s.idea}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Card>
+
+              {/* Visor de la gráfica */}
+              {(() => {
+                const s = SUPUESTOS.find(x => x.id === supuesto)!;
+                const v = VISTAS[vista];
+                const g = graficaVista;
+                return (
+                  <Card pad="md" className="lg:col-span-3">
+                    <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+                      <div>
+                        <div className="label">Revisa: {s.titulo.toLowerCase()}</div>
+                        <CardTitle className="mt-1">{v.titulo}</CardTitle>
+                      </div>
+                      {s.vistas.length > 1 && (
+                        <Segmentos
+                          etiqueta="Gráfica"
+                          valor={vista}
+                          onCambio={setVista}
+                          opciones={s.vistas.map(id => ({ id, t: VISTAS[id].corto }))}
+                        />
+                      )}
+                    </div>
+                    <PlotClient
+                      data={g.data}
+                      onClick={alClicPunto}
+                      layout={g.layout}
+                      config={{ displayModeBar: false, responsive: true }}
+                      useResizeHandler
+                      style={{ width: "100%" }}
+                    />
+                    <div className="mt-4 pt-4 border-t border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12.5px] leading-relaxed">
+                      <div>
+                        <div className="label mb-1">Cómo leerla</div>
+                        <p className="text-white">{v.como}</p>
+                      </div>
+                      <div>
+                        <div className="label mb-1">Señal de alerta</div>
+                        <p className="text-[var(--muted)]">{v.alerta}</p>
+                      </div>
+                    </div>
+                    {g.dato && (
+                      <p className="num mt-3 pt-3 border-t border-[var(--border)] text-[12px] text-[var(--muted)]">
+                        {g.dato}
+                      </p>
+                    )}
+                  </Card>
+                );
+              })()}
+            </div>
+
+            <Encabezado
+              eyebrow="Análisis de los residuales"
+              titulo="Residuos dato por dato"
+              nota="Las mismas tablas que agrega Excel al marcar «Residuos», «Residuos estándares» y «Gráfico de probabilidad normal»."
             />
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              <Card pad="md" className="lg:col-span-2">
-                <PlotClient
-                  data={[{
-                    x: r.filas.map(f => f.x), y: r.filas.map(f => f.residuo),
-                    customdata: validas.map(v => v.id), text: r.filas.map(f => f.etiqueta),
-                    type: "scatter", mode: "markers",
-                    hovertemplate: "<b>%{text}</b><br>x = %{x}<br>e = %{y:.2f}<extra></extra>",
-                    marker: {
-                      size: validas.map(v => (v.id === seleccion ? 13 : 9)),
-                      color: validas.map(v => (v.id === seleccion ? C_SELECCION : C_ERROR)),
-                      line: { color: "#0a0a0f", width: 1.5 },
-                    },
-                  }]}
-                  onClick={alClicPunto}
-                  layout={{
-                    ...darkLayout, height: 300, autosize: true, showlegend: false,
-                    margin: { l: 60, r: 16, t: 10, b: 46 },
-                    xaxis: { ...darkLayout.xaxis, title: { text: nombreX || "x" }, range: rangoX, zeroline: false },
-                    yaxis: { ...darkLayout.yaxis, title: { text: "Residuo e = y − ŷ" }, zeroline: false },
-                    shapes: [{
-                      type: "line", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 0,
-                      line: { color: C_EXPLICADO, width: 1.5 },
-                    }],
-                  }}
-                  config={{ displayModeBar: false, responsive: true }}
-                  useResizeHandler
-                  style={{ width: "100%" }}
-                />
+              <Card pad="sm" className="lg:col-span-2">
+                <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                  <table className="w-full text-[12.5px] border-collapse whitespace-nowrap">
+                    <thead className="sticky top-0 bg-[var(--surface)] z-10">
+                      <tr>
+                        {[
+                          { t: "Observación", e: "" },
+                          { t: "x", e: nombreX },
+                          { t: "Pronóstico ŷ", e: "" },
+                          { t: "Residuo", e: "y − ŷ" },
+                          { t: "Residuo estándar", e: "(y − ŷ) / s" },
+                        ].map((h, j) => (
+                          <th key={j} className={cn("px-2.5 pb-2.5 align-bottom font-medium", j <= 1 ? "text-left" : "text-right")}>
+                            <div className="label">{h.t}</div>
+                            {h.e && <div className="text-[10.5px] font-normal text-[var(--muted-2)] mt-0.5 max-w-[130px] truncate" title={h.e}>{h.e}</div>}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.filas.map((f, i) => {
+                        const id = validas[i].id;
+                        const activa = id === seleccion;
+                        const e = diag.estandarizados[i];
+                        return (
+                          <tr
+                            key={id}
+                            tabIndex={0}
+                            onClick={() => alternar(id)}
+                            onKeyDown={ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); alternar(id); } }}
+                            aria-selected={activa}
+                            className={cn(
+                              "border-t border-[var(--border)] cursor-pointer transition-colors outline-none focus-visible:bg-white/[.04]",
+                              activa ? "bg-[var(--accent)]/[.10]" : "hover:bg-white/[.025]",
+                            )}
+                          >
+                            <td className="px-2.5 py-2 text-[var(--muted)]">
+                              <span className="num text-[var(--muted-2)] mr-2">{i + 1}</span>{f.etiqueta}
+                            </td>
+                            <td className="num px-2.5 py-2 text-[#d4d4dc]">{fmt(f.x)}</td>
+                            <td className="num px-2.5 py-2 text-right" style={{ color: C_EXPLICADO }}>{fmtTabla(f.yGorro, 4)}</td>
+                            <td className="num px-2.5 py-2 text-right" style={{ color: C_ERROR }}>{fmtTabla(f.residuo, 4)}</td>
+                            <td className={cn("num px-2.5 py-2 text-right", Math.abs(e) > 2 ? "text-[#fca5a5] font-semibold" : "text-white")}>
+                              {fmtTabla(e, 4)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 pt-3 border-t border-[var(--border)] text-[12px] text-[var(--muted-2)] leading-relaxed">
+                  s es la desviación estándar de los residuos,{" "}
+                  <span className="num text-[var(--muted)]">√(SCE / (n − 1)) = {fmt(diag.desvResiduos, 4)}</span>, como en Excel.
+                  Los residuos estándar mayores que 2 en valor absoluto se marcan en rojo.
+                </p>
               </Card>
-              <Card pad="md" tone="quiet" className="text-[13px] leading-relaxed space-y-3">
-                <div className="label">Cómo leerla</div>
-                <p className="text-[var(--muted)]">
-                  La línea cian es la recta «aplanada»: cada punto muestra cuánto se equivocó el modelo.
-                </p>
-                <p className="text-white">
-                  Si los puntos se reparten al azar arriba y abajo de cero, la recta es adecuada.
-                </p>
-                <p className="text-[var(--muted)]">
-                  Señales de alerta: una forma de curva (la relación no es lineal) o un embudo que se
-                  abre (la dispersión cambia con x).
-                </p>
-                <p className="num text-[12px] text-[var(--muted-2)] pt-2 border-t border-[var(--border)]">
-                  Σeᵢ = {fmt(Math.abs(r.filas.reduce((s, f) => s + f.residuo, 0)) < 1e-9 ? 0 : r.filas.reduce((s, f) => s + f.residuo, 0), 4)} · siempre es 0
+
+              <Card pad="sm">
+                <div className="label px-1 mb-2">Resultados de datos de probabilidad</div>
+                <div className="max-h-[420px] overflow-y-auto">
+                  <table className="w-full text-[12.5px] border-collapse">
+                    <thead className="sticky top-0 bg-[var(--surface)] z-10">
+                      <tr>
+                        <th className="px-2.5 pb-2 text-left label font-medium">Percentil</th>
+                        <th className="px-2.5 pb-2 text-right label font-medium">{nombreY || "y"}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diag.excel.map((p, i) => (
+                        <tr key={i} className="border-t border-[var(--border)]">
+                          <td className="num px-2.5 py-1.5 text-[var(--muted)]">{fmt(p.percentil, 4)}</td>
+                          <td className="num px-2.5 py-1.5 text-right text-white">{fmt(p.y)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-3 pt-3 border-t border-[var(--border)] text-[12px] text-[var(--muted-2)] leading-relaxed">
+                  Percentil = 100(i − 0.5)/n, con los valores de y ordenados de menor a mayor.
                 </p>
               </Card>
             </div>
           </Capitulo>
+          )}
         </>
       )}
     </div>

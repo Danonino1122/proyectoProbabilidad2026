@@ -234,6 +234,69 @@ export function predecir(r: ResultadoRegresion, x0: number, tCritico: number): P
   };
 }
 
+// ── Diagnóstico de los supuestos del error ──────────────
+
+export interface Diagnostico {
+  /** Desviación estándar de los residuos con n − 1, la que usa Excel */
+  desvResiduos: number;
+  /** eᵢ / desvResiduos, en el mismo orden que r.filas. Excel: "Residuos estándares". */
+  estandarizados: number[];
+  /** Cuántos residuos estandarizados caen entre −2 y 2 */
+  dentroDe2: number;
+  /** Gráfica de probabilidad normal de Excel: percentil contra y ordenada */
+  excel: { percentil: number; y: number }[];
+  /** Gráfica de probabilidad normal de los residuos: puntuación normal z contra residuo estandarizado */
+  normal: { z: number; residuo: number; indice: number }[];
+}
+
+/** Posición de graficación (i − 0.5)/n, la misma que usa Excel para sus percentiles. */
+const posicion = (i: number, n: number) => (i + 0.5) / n;
+
+/**
+ * Lo que hace falta para revisar los supuestos del error:
+ *
+ *  · Residuos estandarizados como Excel: cada residuo entre la desviación
+ *    estándar de los residuos, √(SCE / (n − 1)). Si el error es normal,
+ *    cerca del 95 % debería caer entre −2 y 2.
+ *  · Gráfica de probabilidad normal "como Excel": Excel ordena los valores
+ *    de y (no los residuos) y los grafica contra el percentil 100(i − 0.5)/n.
+ *  · Gráfica de probabilidad normal de los residuos (la de los libros):
+ *    residuos estandarizados ordenados contra la z que les correspondería
+ *    en una normal estándar. Si el error es normal, quedan sobre una recta.
+ */
+export function diagnosticar(r: ResultadoRegresion, invNormal: (p: number) => number): Diagnostico {
+  const n = r.n;
+  const desvResiduos = Math.sqrt(r.SCE / (n - 1));
+  const estandarizados = r.filas.map(f => (desvResiduos > 0 ? f.residuo / desvResiduos : 0));
+
+  const excel = r.filas
+    .map(f => f.y)
+    .sort((a, b) => a - b)
+    .map((y, i) => ({ percentil: 100 * posicion(i, n), y }));
+
+  const normal = estandarizados
+    .map((residuo, indice) => ({ residuo, indice }))
+    .sort((a, b) => a.residuo - b.residuo)
+    .map((p, i) => ({ ...p, z: invNormal(posicion(i, n)) }));
+
+  return {
+    desvResiduos,
+    estandarizados,
+    dentroDe2: estandarizados.filter(e => Math.abs(e) <= 2).length,
+    excel,
+    normal,
+  };
+}
+
+/** Lee una lista de valores de x para predecir: "1.5, 2" o "1.5 2" o "1.5; 2". */
+export function leerListaX(raw: string): number[] {
+  return raw
+    .split(/[,;\s]+/)
+    .filter(Boolean)
+    .map(Number)
+    .filter(Number.isFinite);
+}
+
 /** Lectura orientativa de |r|. Los cortes varían entre libros; estos son los más comunes. */
 export function describirCorrelacion(r: number): { fuerza: string; sentido: string } {
   if (!Number.isFinite(r)) return { fuerza: "indefinida", sentido: "" };
@@ -261,10 +324,19 @@ export function leerNumero(raw: string): number {
   return Number.isFinite(n) ? n : NaN;
 }
 
+/** Marca de variable al final de un encabezado: ", x", "(y)", ": x"… */
+const MARCA_VARIABLE = /(?:[\s,;:]+|\s*\()\s*([xy])\s*\)?\s*$/i;
+
 /** Quita la marca de variable al final de un encabezado:
  *  "Gastos en publicidad, x" → "Gastos en publicidad", "Precio ($) (y)" → "Precio ($)". */
 function limpiarEncabezado(celda: string): string {
-  return celda.replace(/(?:[\s,;:]+|\s*\()\s*[xy]\s*\)?\s*$/i, "").trim();
+  return celda.replace(MARCA_VARIABLE, "").trim();
+}
+
+/** "x", "y" o null según la marca con la que termina el encabezado. */
+function marcaDe(celda: string): "x" | "y" | null {
+  const m = celda.match(MARCA_VARIABLE);
+  return m ? (m[1].toLowerCase() as "x" | "y") : null;
 }
 
 /**
@@ -273,20 +345,26 @@ function limpiarEncabezado(celda: string): string {
  * tabuladores, que es como lo copia Excel: con espacios no hay forma segura
  * de saber dónde termina un nombre y empieza el otro.
  */
-export function leerEncabezados(texto: string): { x: string; y: string } | null {
+export function leerEncabezados(texto: string): { x: string; y: string; invertido: boolean } | null {
   for (const linea of texto.split(/\r?\n/)) {
     if (!linea.trim()) continue;
     if (!linea.includes("\t")) return null;
     const celdas = linea.split("\t").map(c => c.trim());
     while (celdas.length && celdas[celdas.length - 1] === "") celdas.pop();
     if (celdas.length < 2) return null;
-    const [x, y] = celdas.slice(-2);
+    const [a, b] = celdas.slice(-2);
     // El primer renglón con números ya es de datos: no había encabezado.
-    if (Number.isFinite(leerNumero(x)) && Number.isFinite(leerNumero(y))) return null;
+    if (Number.isFinite(leerNumero(a)) && Number.isFinite(leerNumero(b))) return null;
+    // Muchos libros ponen y primero ("Ozono, y | Población, x"). Si las marcas
+    // lo dicen, las columnas vienen al revés y hay que voltearlas.
+    const invertido = marcaDe(a) === "y" && marcaDe(b) === "x";
+    const [x, y] = invertido ? [b, a] : [a, b];
     const nx = limpiarEncabezado(x), ny = limpiarEncabezado(y);
     // Un encabezado que solo dice "x" o "y" no aporta un nombre.
     const util = (s: string) => s.length > 1;
-    return util(nx) || util(ny) ? { x: util(nx) ? nx : "", y: util(ny) ? ny : "" } : null;
+    return util(nx) || util(ny) || invertido
+      ? { x: util(nx) ? nx : "", y: util(ny) ? ny : "", invertido }
+      : null;
   }
   return null;
 }

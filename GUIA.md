@@ -382,17 +382,39 @@ La variación de y se parte en dos, igual que en ANOVA:
 **STC = SCR + SCE**, y de ahí salen r² = SCR/STC y r = ±√r² (con el signo de b₁).
 
 ### Cómo está organizada la página
-Como el tema tiene muchas tablas y gráficas, la página se divide en tres capítulos con un índice
-arriba para saltar entre ellos:
+Como el tema tiene muchas tablas y gráficas, los datos van arriba y debajo hay **cuatro pestañas**.
+Solo se ve un capítulo a la vez, y la barra de pestañas se queda fija arriba al bajar:
 
 1. **I · El modelo**: diagrama de dispersión con la recta (botones para ver residuos y bandas de
    confianza), la ecuación, la **lectura del modelo** redactada con los nombres de las variables
-   (qué indica el diagrama, interpretación de b₁ y b₀, r²) y la **predicción** con sus dos intervalos.
+   (qué indica el diagrama, interpretación de b₁ y b₀, r²) y la **predicción**. Se pueden pedir
+   varios valores a la vez ("1.5, 2") y salen en una tabla con sus intervalos.
 2. **II · El cálculo**: la tabla con las mismas columnas de la hoja de Excel de clase. Arriba va
    la fórmula y abajo el nombre de clase ("Xi − prom x", "multiplicación"…). Después viene el
    desarrollo paso a paso.
 3. **III · La inferencia**: r, r², r² ajustado y error típico; la tabla ANOVA de la regresión con
-   su decisión; la tabla de coeficientes con prueba t e intervalos; y la gráfica de residuos.
+   su decisión; y la tabla de coeficientes con prueba t e intervalos.
+4. **IV · Supuestos**: un visor con los cuatro supuestos del error a la izquierda (media cero,
+   varianza constante, independencia, normalidad). Al tocar uno aparece a la derecha la gráfica
+   que lo revisa, con «cómo leerla» y «señal de alerta». Abajo están las tablas de residuos que
+   da Excel.
+
+### Supuestos del error y sus gráficas
+El modelo supone y = β₀ + β₁x + ε, y que el error ε cumple:
+
+| Supuesto | Gráficas que lo revisan |
+|---|---|
+| Media cero, E(ε) = 0 | x contra y − ŷ · ŷ contra y − ŷ |
+| Varianza constante | ŷ contra y − ŷ · x contra y − ŷ (sin forma de embudo) |
+| Independencia | Residuos en el orden de captura (sin rachas ni tendencias) |
+| Normalidad | x contra residuales estandarizados (~95 % entre −2 y 2) · probabilidad normal |
+
+- **Residuales estandarizados como Excel:** cada residuo entre la desviación estándar de los
+  residuos, s = √(SCE / (n − 1)). Es lo que Excel llama «Residuos estándares».
+- **Dos gráficas de probabilidad normal.** «Como Excel» grafica **los valores de y** ordenados
+  contra su percentil 100(i − 0.5)/n, igual que *Análisis de datos › Regresión*. «Probabilidad
+  normal» grafica **los residuos estandarizados** contra la z que les tocaría en una normal, que es
+  la que de verdad revisa el supuesto del error. La página explica la diferencia.
 
 ### Colores con significado
 En todo el módulo, **cian = lo que explica la recta (SCR)** y **ámbar = el error (SCE)**. La tabla,
@@ -420,7 +442,8 @@ se obtienen las tres sumas.
 - **Pegar desde Excel.** Acepta 2 columnas (x, y) o 3 (etiqueta, x, y), formatos como `$1,595`,
   e ignora los renglones de "Promedio / sumatoria". Si se copian los encabezados, los usa como
   nombres de las variables: "Gastos en publicidad, x" pasa a ser "Gastos en publicidad", sin la
-  marca de la variable. Además vacía las unidades del problema anterior.
+  marca de la variable. Además vacía las unidades del problema anterior. Si las marcas dicen que
+  las columnas vienen al revés, como "Ozono, y | Población, x" en muchos libros, las voltea solo.
 - **Casos límite:** menos de 3 datos, todas las x iguales (no hay pendiente) y ajuste perfecto
   (SCE = 0, F = ∞).
 
