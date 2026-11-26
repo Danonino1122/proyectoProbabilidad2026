@@ -261,6 +261,36 @@ export function leerNumero(raw: string): number {
   return Number.isFinite(n) ? n : NaN;
 }
 
+/** Quita la marca de variable al final de un encabezado:
+ *  "Gastos en publicidad, x" → "Gastos en publicidad", "Precio ($) (y)" → "Precio ($)". */
+function limpiarEncabezado(celda: string): string {
+  return celda.replace(/(?:[\s,;:]+|\s*\()\s*[xy]\s*\)?\s*$/i, "").trim();
+}
+
+/**
+ * Busca un renglón de encabezados antes de los datos y devuelve los nombres
+ * de las dos últimas columnas (x, y). Solo se usa con texto separado por
+ * tabuladores, que es como lo copia Excel: con espacios no hay forma segura
+ * de saber dónde termina un nombre y empieza el otro.
+ */
+export function leerEncabezados(texto: string): { x: string; y: string } | null {
+  for (const linea of texto.split(/\r?\n/)) {
+    if (!linea.trim()) continue;
+    if (!linea.includes("\t")) return null;
+    const celdas = linea.split("\t").map(c => c.trim());
+    while (celdas.length && celdas[celdas.length - 1] === "") celdas.pop();
+    if (celdas.length < 2) return null;
+    const [x, y] = celdas.slice(-2);
+    // El primer renglón con números ya es de datos: no había encabezado.
+    if (Number.isFinite(leerNumero(x)) && Number.isFinite(leerNumero(y))) return null;
+    const nx = limpiarEncabezado(x), ny = limpiarEncabezado(y);
+    // Un encabezado que solo dice "x" o "y" no aporta un nombre.
+    const util = (s: string) => s.length > 1;
+    return util(nx) || util(ny) ? { x: util(nx) ? nx : "", y: util(ny) ? ny : "" } : null;
+  }
+  return null;
+}
+
 /**
  * Convierte texto pegado (filas de Excel) en pares. Cada renglón puede traer
  * 2 columnas (x, y) o 3 (etiqueta, x, y). Los renglones que no son datos

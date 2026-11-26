@@ -418,7 +418,9 @@ se obtienen las tres sumas.
   segundo, para *un* caso individual, y por eso es más ancho.
 - **Extrapolación.** Si x₀ cae fuera del rango de los datos, la página avisa.
 - **Pegar desde Excel.** Acepta 2 columnas (x, y) o 3 (etiqueta, x, y), formatos como `$1,595`,
-  e ignora los encabezados y los renglones de "Promedio / sumatoria".
+  e ignora los renglones de "Promedio / sumatoria". Si se copian los encabezados, los usa como
+  nombres de las variables: "Gastos en publicidad, x" pasa a ser "Gastos en publicidad", sin la
+  marca de la variable. Además vacía las unidades del problema anterior.
 - **Casos límite:** menos de 3 datos, todas las x iguales (no hay pendiente) y ajuste perfecto
   (SCE = 0, F = ∞).
 

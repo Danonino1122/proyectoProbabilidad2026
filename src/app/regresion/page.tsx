@@ -10,7 +10,7 @@ import type { Data, PlotMouseEvent } from "plotly.js";
 import PlotClient, { darkLayout } from "@/components/PlotClient";
 import {
   calcularRegresion, predecir, tCriticoRegresion, fCriticoRegresion,
-  describirCorrelacion, leerNumero, leerTablaPegada,
+  describirCorrelacion, leerNumero, leerTablaPegada, leerEncabezados,
 } from "@/lib/regresion";
 import { cn, fmt } from "@/lib/utils";
 
@@ -166,9 +166,16 @@ export default function RegresionPage() {
     setSeleccion(null);
   };
   const filasPegadas = useMemo(() => leerTablaPegada(textoPegado), [textoPegado]);
+  const encabezados = useMemo(() => leerEncabezados(textoPegado), [textoPegado]);
   const aplicarPegado = () => {
     if (filasPegadas.length === 0) return;
     setFilas(filasPegadas.map((f, i) => ({ id: i + 1, ...f })));
+    if (encabezados) {
+      // Los encabezados indican que es otro problema: las unidades del anterior
+      // ya no aplican, así que se vacían en lugar de dejar unas equivocadas.
+      if (encabezados.x) { setNombreX(encabezados.x); setUnidadX(""); }
+      if (encabezados.y) { setNombreY(encabezados.y); setUnidadY(""); }
+    }
     setSeleccion(null); setPegando(false); setTextoPegado("");
   };
 
@@ -412,8 +419,8 @@ export default function RegresionPage() {
           <Card pad="sm" tone="quiet" className="space-y-3">
             <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">
               Selecciona en Excel las columnas <span className="text-white">(etiqueta,) x, y</span>,
-              cópialas y pégalas aquí. Los encabezados se ignoran solos y se aceptan formatos como{" "}
-              <span className="num text-white">$1,595</span>.
+              cópialas y pégalas aquí. Si incluyes los encabezados, se usan como nombres de las
+              variables. Se aceptan formatos como <span className="num text-white">$1,595</span>.
             </p>
             <Textarea
               rows={5}
@@ -423,9 +430,17 @@ export default function RegresionPage() {
               className="text-[12.5px]"
             />
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[12px] text-[var(--muted-2)] num">
-                {textoPegado.trim() ? `${filasPegadas.length} pares reconocidos` : ""}
-              </span>
+              <div className="text-[12px] text-[var(--muted-2)] space-y-0.5 min-w-0">
+                <div className="num">{textoPegado.trim() ? `${filasPegadas.length} pares reconocidos` : ""}</div>
+                {encabezados && (
+                  <div className="truncate">
+                    Variables:{" "}
+                    {encabezados.x && <><span className="num text-white">x</span> = <span className="text-white">{encabezados.x}</span></>}
+                    {encabezados.x && encabezados.y && " · "}
+                    {encabezados.y && <><span className="num text-white">y</span> = <span className="text-white">{encabezados.y}</span></>}
+                  </div>
+                )}
+              </div>
               <button
                 onClick={aplicarPegado}
                 disabled={filasPegadas.length === 0}
