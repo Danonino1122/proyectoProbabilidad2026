@@ -340,8 +340,8 @@ export default function RegresionPage() {
     { grupo: "Recta", math: "ŷᵢ", clase: "ŷ", v: r.filas.map(f => f.yGorro), tono: C_EXPLICADO },
     { grupo: "Recta", math: "(ŷᵢ − ȳ)²", clase: "(ŷ − prom y)^2", v: r.filas.map(f => f.explicado2), pie: { k: "SCR", v: r.SCR }, tono: C_EXPLICADO },
     { grupo: "Recta", math: "(yᵢ − ȳ)²", clase: "(Yi − prom y)^2", v: r.filas.map(f => f.total2), pie: { k: "STC", v: r.STC } },
-    { grupo: "Residuos", math: "yᵢ − ŷᵢ", clase: "residuo eᵢ", v: r.filas.map(f => f.residuo), tono: C_ERROR },
-    { grupo: "Residuos", math: "eᵢ²", clase: "(y − ŷ)^2", v: r.filas.map(f => f.residuo2), pie: { k: "SCE", v: r.SCE }, tono: C_ERROR },
+    { grupo: "Residuos", math: "yᵢ − ŷᵢ", clase: "residuo", v: r.filas.map(f => f.residuo), tono: C_ERROR },
+    { grupo: "Residuos", math: "(yᵢ − ŷᵢ)²", clase: "(y − ŷ)^2", v: r.filas.map(f => f.residuo2), pie: { k: "SCE", v: r.SCE }, tono: C_ERROR },
   ].map(c => ({
     ...c,
     d: "original" in c ? decimalesOriginales(c.v) : decimalesPara(c.v),
