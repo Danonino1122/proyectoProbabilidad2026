@@ -36,6 +36,7 @@ C:\ProyectoProbabilidad\
 │   │   ├── normal/page.tsx
 │   │   ├── t-student/page.tsx  ← módulo t de Student  "/t-student"
 │   │   ├── anova/page.tsx      ← módulo de ANOVA      "/anova"
+│   │   ├── regresion/page.tsx  ← regresión lineal simple "/regresion"
 │   │   └── problemas/page.tsx
 │   │
 │   ├── components/             ← piezas de UI reutilizables
@@ -51,6 +52,7 @@ C:\ProyectoProbabilidad\
 │       ├── fisher.ts           ← distribución F, valores críticos
 │       ├── anova.ts            ← sumas de cuadrados y tabla ANOVA
 │       ├── lsd.ts              ← LSD de Fisher, comparaciones por pares
+│       ├── regresion.ts        ← mínimos cuadrados, r², ANOVA de la regresión, predicción
 │       └── utils.ts            ← helpers (cn, parseNumberList, fmt)
 │
 ├── package.json                ← lista de dependencias
@@ -352,6 +354,78 @@ Hay un campo **"¿Qué se compara en el problema?"** donde se escribe el sustant
 palabra: *"hay evidencia de que al menos una media de entre las 4 **máquinas** es distinta"*. Si se
 deja vacío, usa "tratamientos". Los nombres de cada grupo también son editables, así que las
 comparaciones salen como "M₁ vs M₂" o "Malibu vs Passat" según se capturen.
+
+---
+
+## 📉 El módulo de Regresión lineal simple
+
+Archivos: `src/app/regresion/page.tsx` (interfaz) y `src/lib/regresion.ts` (matemáticas)
+
+### La idea en una frase
+Encontrar la recta **ŷ = b₀ + b₁x** que mejor describe cómo cambia *y* cuando cambia *x*. "Mejor"
+quiere decir que la suma de los errores al cuadrado, Σ(yᵢ − ŷᵢ)², sea la más pequeña posible:
+por eso se llama **mínimos cuadrados**.
+
+### Cómo se calcula (método de clase: por desviaciones)
+```
+b₁ = Σ(xᵢ − x̄)(yᵢ − ȳ) / Σ(xᵢ − x̄)²        ← "multiplicación" / "(Xi − prom x)^2"
+b₀ = ȳ − b₁·x̄
+```
+La variación de y se parte en dos, igual que en ANOVA:
+
+| Sigla | Nombre | Fórmula | Qué mide |
+|---|---|---|---|
+| **STC** | Suma total de cuadrados | Σ(yᵢ − ȳ)² | Cuánto varía y en total |
+| **SCR** | Suma de cuadrados de la regresión | Σ(ŷᵢ − ȳ)² | La parte que explica la recta |
+| **SCE** | Suma de cuadrados del error | Σ(yᵢ − ŷᵢ)² | Lo que la recta no explica |
+
+**STC = SCR + SCE**, y de ahí salen r² = SCR/STC y r = ±√r² (con el signo de b₁).
+
+### Cómo está organizada la página
+Como el tema tiene muchas tablas y gráficas, la página se divide en tres capítulos con un índice
+arriba para saltar entre ellos:
+
+1. **I · El modelo**: diagrama de dispersión con la recta (botones para ver residuos y bandas de
+   confianza), la ecuación, la **lectura del modelo** redactada con los nombres de las variables
+   (qué indica el diagrama, interpretación de b₁ y b₀, r²) y la **predicción** con sus dos intervalos.
+2. **II · El cálculo**: la tabla con las mismas columnas de la hoja de Excel de clase. Arriba va
+   la fórmula y abajo el nombre de clase ("Xi − prom x", "multiplicación"…). Después viene el
+   desarrollo paso a paso.
+3. **III · La inferencia**: r, r², r² ajustado y error típico; la tabla ANOVA de la regresión con
+   su decisión; la tabla de coeficientes con prueba t e intervalos; y la gráfica de residuos.
+
+### Colores con significado
+En todo el módulo, **cian = lo que explica la recta (SCR)** y **ámbar = el error (SCE)**. La tabla,
+las gráficas, la barra de r² y las fórmulas usan la misma convención, así que se leen igual.
+
+### La descomposición de un punto (lo más visual del módulo)
+Al tocar un punto de la gráfica o una fila de la tabla, se dibujan tres barras sobre ese punto:
+
+```
+yᵢ − ȳ  =  (ŷᵢ − ȳ)  +  (yᵢ − ŷᵢ)
+ total     explicado     error
+```
+Es STC = SCR + SCE vista en un solo dato. Elevando al cuadrado y sumando sobre todos los puntos
+se obtienen las tres sumas.
+
+### Detalles que vale la pena contar
+- **El "Valor crítico de F" de Excel en español es en realidad el valor p.** Es un error de
+  traducción de *Significance F*. La página lo explica y muestra el valor crítico de verdad,
+  F(α; 1, n − 2).
+- **En regresión simple, t² = F.** La prueba t de la pendiente y la F del ANOVA son la misma
+  prueba, por eso sus valores p coinciden.
+- **Intervalo de confianza vs. de predicción.** El primero es para el *promedio* de y en x₀; el
+  segundo, para *un* caso individual, y por eso es más ancho.
+- **Extrapolación.** Si x₀ cae fuera del rango de los datos, la página avisa.
+- **Pegar desde Excel.** Acepta 2 columnas (x, y) o 3 (etiqueta, x, y), formatos como `$1,595`,
+  e ignora los encabezados y los renglones de "Promedio / sumatoria".
+- **Casos límite:** menos de 3 datos, todas las x iguales (no hay pendiente) y ajuste perfecto
+  (SCE = 0, F = ∞).
+
+> **Verificado contra la actividad de los botes inflables:** b₁ = 638.7561, b₀ = −859.2561,
+> r = 0.9148, r² = 0.8369, r² ajustado = 0.8136, error típico = 227.4727, F = 35.92,
+> valor p = 0.0005, intervalos de b₀ [−1,704.5293, −13.9829] y de b₁ [386.7443, 890.7679], y
+> ŷ(3) = 1,057.01. Todo coincide con Excel.
 
 ---
 

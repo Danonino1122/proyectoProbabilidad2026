@@ -43,7 +43,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         className={
-          "relative flex-1 z-10 transition-[margin] duration-300 ease-out " +
+          // min-w-0: sin esto, una tabla ancha estira toda la página en celular
+          // en lugar de desplazarse dentro de su propia tarjeta.
+          "relative flex-1 min-w-0 z-10 transition-[margin] duration-300 ease-out " +
           (collapsed ? "md:ml-0" : "md:ml-[260px]")
         }
       >

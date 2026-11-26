@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, BookOpen } from "lucide-react";
+import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, ChartScatter, BookOpen } from "lucide-react";
 import { InlineMath } from "react-katex";
 
 const modules = [
@@ -49,8 +49,17 @@ const modules = [
     tag: "Inferencia estadística",
   },
   {
-    href: "/problemas",
+    href: "/regresion",
     n: "06",
+    title: "Regresión lineal simple",
+    desc: "Recta de mínimos cuadrados con diagrama de dispersión, tabla de cálculo como en clase, r², tabla ANOVA, prueba t de los coeficientes y predicción con intervalos.",
+    formula: "\\hat{y} = b_0 + b_1 x",
+    icon: ChartScatter,
+    tag: "Inferencia estadística",
+  },
+  {
+    href: "/problemas",
+    n: "07",
     title: "Colección de problemas resueltos",
     desc: "Diez problemas aplicados sobre la distribución normal estándar, con respuesta oculta para autoevaluación.",
     formula: "P(Z \\leq z) = \\Phi(z)",
@@ -109,8 +118,9 @@ export default function Home() {
               <span className="text-[var(--accent-2)]">valor esperado</span> de variables
               aleatorias discretas, la{" "}
               <span className="text-[var(--accent-2)]">distribución normal estándar</span>, la{" "}
-              <span className="text-[var(--accent-2)]">t de Student</span> y el{" "}
-              <span className="text-[var(--accent-2)]">análisis de varianza</span>, acompañada de
+              <span className="text-[var(--accent-2)]">t de Student</span>, el{" "}
+              <span className="text-[var(--accent-2)]">análisis de varianza</span> y la{" "}
+              <span className="text-[var(--accent-2)]">regresión lineal</span>, acompañada de
               una colección de problemas resueltos.
             </p>
           </div>
@@ -124,7 +134,7 @@ export default function Home() {
         {/* Abstract metadata grid */}
         <dl className="mt-7 grid grid-cols-2 md:grid-cols-4 gap-y-6 gap-x-8">
           {[
-            { k: "Módulos", v: "06" },
+            { k: "Módulos", v: "07" },
             { k: "Problemas", v: "10" },
             { k: "Fórmulas", v: "KaTeX" },
             { k: "Gráficas", v: "Plotly" },
@@ -141,7 +151,7 @@ export default function Home() {
       <section aria-labelledby="index-title" className="space-y-7">
         <header className="space-y-5">
           <div className="rule-num" aria-hidden>
-            <span className="rule-num__plate">ÍNDICE · 01—06</span>
+            <span className="rule-num__plate">ÍNDICE · 01—07</span>
           </div>
           <div className="flex items-end justify-between gap-6">
             <div className="space-y-2">
@@ -149,7 +159,7 @@ export default function Home() {
               <h2 id="index-title" className="h-section">Contenido del software</h2>
             </div>
             <span className="num text-[11px] text-[var(--muted-2)] tracking-[0.25em] hidden md:inline">
-              6 módulos
+              7 módulos
             </span>
           </div>
         </header>

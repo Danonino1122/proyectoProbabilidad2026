@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, BookOpen, Home, PanelLeftClose } from "lucide-react";
+import { Sigma, Calculator, BellRing, ChartSpline, FlaskConical, ChartScatter, BookOpen, Home, PanelLeftClose } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -22,6 +22,7 @@ const groups: { label?: string; items: { href: string; label: string; icon: type
       { href: "/normal", label: "Normal estándar", icon: BellRing },
       { href: "/t-student", label: "t de Student", icon: ChartSpline },
       { href: "/anova", label: "ANOVA", icon: FlaskConical },
+      { href: "/regresion", label: "Regresión simple", icon: ChartScatter },
     ],
   },
   {
